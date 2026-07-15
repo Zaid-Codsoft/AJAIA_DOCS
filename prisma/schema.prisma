@@ -1,0 +1,72 @@
+// Ajaia Docs — data model
+// Postgres (Supabase). Set DATABASE_URL (pooled) and DIRECT_URL (direct) in .env.
+// See DEPLOYMENT.md for how to obtain the Supabase connection strings.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  // Pooled connection (Supabase Supavisor, port 6543) used by the app at runtime.
+  url       = env("DATABASE_URL")
+  // Direct connection (port 5432) used by Prisma for migrations / db push.
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  // Null for seeded demo accounts (quick-login, no password). Set for registered users.
+  passwordHash String?
+  createdAt DateTime @default(now())
+
+  documents Document[] @relation("OwnedDocuments")
+  shares    Share[]
+}
+
+model Document {
+  id        String   @id @default(cuid())
+  title     String   @default("Untitled document")
+  // TipTap content stored as HTML string. Simple, portable, easy to import/export.
+  content   String   @default("")
+  ownerId   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner       User         @relation("OwnedDocuments", fields: [ownerId], references: [id], onDelete: Cascade)
+  shares      Share[]
+  attachments Attachment[]
+
+  @@index([ownerId])
+}
+
+model Share {
+  id         String   @id @default(cuid())
+  documentId String
+  userId     String
+  // "VIEW" | "EDIT" — validated at the application layer (src/lib/access.ts).
+  permission String   @default("VIEW")
+  createdAt  DateTime @default(now())
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // A user can only have one share entry per document.
+  @@unique([documentId, userId])
+  @@index([userId])
+}
+
+model Attachment {
+  id         String   @id @default(cuid())
+  documentId String
+  filename   String
+  mimeType   String
+  size       Int
+  createdAt  DateTime @default(now())
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId])
+}
